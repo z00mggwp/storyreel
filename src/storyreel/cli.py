@@ -21,6 +21,24 @@ from .story import Story, apply_replacements, load_replacements, load_story, spl
 from .tts import get_tts
 
 
+def _speaking_rate(value: str) -> str:
+    match = re.fullmatch(r"([+-]?)(\d+)%?", value.strip())
+    if not match:
+        raise argparse.ArgumentTypeError("expected a percentage such as +15% or -5%")
+    return f"{match.group(1) or '+'}{match.group(2)}%"
+
+
+def _joined_rate(argv: list[str]) -> list[str]:
+    """``--rate -5%`` becomes ``--rate=-5%``: argparse would read ``-5%`` as another option."""
+    out: list[str] = []
+    for arg in argv:
+        if out and out[-1] == "--rate" and re.fullmatch(r"-\d+%?", arg):
+            out[-1] = f"--rate={arg}"
+        else:
+            out.append(arg)
+    return out
+
+
 def _caption_position(value: str) -> float:
     message = "expected a fraction between 0 and 1"
     try:
@@ -95,7 +113,7 @@ def _common(p: argparse.ArgumentParser) -> None:
     p.add_argument("--music-volume", type=_non_negative_float, default=0.16)
     p.add_argument("--tts", default="edge", choices=["edge", "elevenlabs", "openai", "silent"], help="voice engine (default: edge, free)")
     p.add_argument("--voice", default=None, help="ElevenLabs voice ID or Edge voice name, see `storyreel voices --lang tr`")
-    p.add_argument("--rate", default="+8%", help="speaking speed for edge voices, e.g. +15%%")
+    p.add_argument("--rate", type=_speaking_rate, default="+8%", help="speaking speed for edge voices, e.g. +15%%")
     p.add_argument("--platform", default="all", choices=list(PLATFORMS), help="length and post-text preset")
     p.add_argument("--part-seconds", type=_positive_float, default=None, help="max length of one part (default per platform)")
     p.add_argument("--out", default="out", help="output folder")
@@ -336,7 +354,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--privacy", default="private", choices=["private", "unlisted", "public"])
     p.add_argument("--client-secret", default="client_secret.json")
 
-    a = ap.parse_args(argv)
+    a = ap.parse_args(_joined_rate(sys.argv[1:] if argv is None else argv))
 
     if a.cmd is None:  # a first run with no arguments: show what there is
         ap.print_help()

@@ -15,6 +15,7 @@ All notable changes to this project are documented here. The format follows
 
 - Stories with Russian, Arabic, Hindi and other non-Latin titles get their own file names instead of all being `story.mp4`.
 - A picture given to `--bg` or `--bg-bottom` made the render run without ever finishing; it is now held for the whole video.
+- `--rate -5%` works with a space, `--rate 15` means `+15%`, and other values are explained before rendering.
 - Reject zero or negative values for `--words-per-caption`, `--part-seconds` and `--scene-seconds`, and negative `--music-volume`.
 - `storyreel make` and `storyreel demo` report a missing `--music` or `--bg` path before starting the render.
 - `Hook:` and `Tags:` lines under a plain title line are no longer read aloud as part of the story.

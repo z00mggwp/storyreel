@@ -236,3 +236,18 @@ def test_make_applies_the_word_list(tmp_path, monkeypatch):
 def test_no_arguments_shows_help(capsys):
     assert main([]) == 0
     assert "storyreel demo" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("args", "rate"), [(["--rate", "-5%"], "-5%"), (["--rate=15"], "+15%"), (["--rate", "+0%"], "+0%")])
+def test_rate_forms(args, rate, monkeypatch):
+    seen = []
+    monkeypatch.setattr("storyreel.cli._render", lambda story, a: seen.append(a.rate))
+
+    assert main(["demo", *args]) == 0
+    assert seen == [rate]
+
+
+def test_rate_that_is_not_a_percentage_is_explained(capsys):
+    with pytest.raises(SystemExit):
+        main(["demo", "--rate", "fast"])
+    assert "expected a percentage" in capsys.readouterr().err
