@@ -99,7 +99,7 @@ storyreel upload-youtube out/video.mp4 # upload (private) with title/description
 | `--lang` | `en` | story language (`tr`, `de`, `es`, `fr`, `pt`, …) — picks a native voice |
 | `--voice` | per language | e.g. `en-US-AvaMultilingualNeural`, `tr-TR-EmelNeural` |
 | `--rate` | `+8%` | speaking speed; storytime videos usually sound best at `+5%`…`+15%` |
-| `--bg` | gradient | video file or folder of clips (MP4, M4V, MOV, MKV, WebM, AVI). Use `--bg clips/ --seed 42` to repeat the random choices for each part. |
+| `--bg` | gradient | video file, a still picture, or a folder of clips (MP4, M4V, MOV, MKV, WebM, AVI). Use `--bg clips/ --seed 42` to repeat the random choices for each part. |
 | `--bg-bottom` | off | split screen: a video or folder for the lower half (gameplay, satisfying clips). `--bg` or `--images` fills the top half and the captions sit on the seam |
 | `--replace` | – | word list, one `word = replacement` per line, for both speech and captions: spell out `AITA`, or swap words a platform punishes |
 | `--images` | – | animated scenes: a folder, `pollinations` (free) or `openai` |
