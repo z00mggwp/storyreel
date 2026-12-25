@@ -6,7 +6,8 @@ from pathlib import Path
 import pytest
 
 from storyreel.cli import entry, main
-from storyreel.story import load_story, parse_story
+from storyreel.pipeline import Video
+from storyreel.story import Story, load_story, parse_story
 
 
 @pytest.mark.parametrize("value", ["big", "1080", "1080x", "1080x1920x2", "0x480", "-1x480"])
@@ -251,3 +252,27 @@ def test_rate_that_is_not_a_percentage_is_explained(capsys):
     with pytest.raises(SystemExit):
         main(["demo", "--rate", "fast"])
     assert "expected a percentage" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("name", "content", "message"),
+    [("ansi.txt", "Başlık\n\nŞu kapı.".encode("cp1254"), "UTF-8"), ("bad.json", b'{"title": "a",}', "not valid JSON, line 1")],
+)
+def test_unreadable_story_names_the_file_and_the_fix(tmp_path, capsys, name, content, message):
+    path = tmp_path / name
+    path.write_bytes(content)
+
+    assert main(["make", str(path)]) == 1
+    error = capsys.readouterr().err
+    assert name in error and message in error
+
+
+def test_auto_keeps_every_story(tmp_path, monkeypatch):
+    titles = iter(["First one", "Second one"])
+    monkeypatch.setattr("storyreel.llm.write_story", lambda *a, **k: Story(title=next(titles), body="Body."))
+    monkeypatch.setattr("storyreel.cli._render", lambda story, a: [Video(tmp_path / "v.mp4", 1, 1, 1.0)])
+
+    for topic in ("a", "b"):
+        assert main(["auto", topic, "--out", str(tmp_path)]) == 0
+
+    assert sorted(p.name for p in tmp_path.glob("*.story.json")) == ["first-one.story.json", "second-one.story.json"]

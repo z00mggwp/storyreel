@@ -160,7 +160,14 @@ def load_story(path: str | Path, lang: str = "en") -> Story:
     # Windows editors add a byte order mark, and PowerShell 5 saves "Unicode" (UTF-16) files.
     data = Path(path).read_bytes()
     encoding = "utf-16" if data.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
-    return parse_story(data.decode(encoding), lang=lang)
+    try:
+        text = data.decode(encoding)
+    except UnicodeDecodeError as exc:
+        raise ValueError('not a UTF-8 text file: in your editor use "Save as" and pick the UTF-8 encoding') from exc
+    try:
+        return parse_story(text, lang=lang)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"not valid JSON, line {exc.lineno}: {exc.msg}") from exc
 
 
 def _tags(value: object) -> list[str]:

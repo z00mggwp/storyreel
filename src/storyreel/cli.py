@@ -194,6 +194,9 @@ def _make(a: argparse.Namespace) -> int:
         except FileNotFoundError:
             print(f"storyreel: no such story file: {path}", file=sys.stderr)
             return 1
+        except ValueError as exc:
+            print(f"storyreel: {path}: {exc}", file=sys.stderr)
+            return 1
         _render(story, a)
         return 0
     failed: list[Path] = []
@@ -391,7 +394,8 @@ def main(argv: list[str] | None = None) -> int:
             Path(a.out).mkdir(parents=True, exist_ok=True)
             print(f"Story: {story.title}", file=sys.stderr)
             videos = _render(story, a)
-            videos[0].path.with_name("story.json").write_text(data, encoding="utf-8")
+            # Named after the story, so the next one does not overwrite it.
+            videos[0].path.with_name(f"{slugify(story.title)}.story.json").write_text(data, encoding="utf-8")
     elif a.cmd == "voices":
         from tempfile import TemporaryDirectory
 

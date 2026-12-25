@@ -17,6 +17,8 @@ All notable changes to this project are documented here. The format follows
 - A picture given to `--bg` or `--bg-bottom` made the render run without ever finishing; it is now held for the whole video.
 - `--rate -5%` works with a space, `--rate 15` means `+15%`, and other values are explained before rendering.
 - A very long word is shrunk to fit instead of running off both sides of the screen.
+- A story file that is not UTF-8 or not valid JSON is reported with its name and what to do.
+- `storyreel auto` keeps each written story as `<name>.story.json` instead of overwriting `story.json`.
 - Reject zero or negative values for `--words-per-caption`, `--part-seconds` and `--scene-seconds`, and negative `--music-volume`.
 - `storyreel make` and `storyreel demo` report a missing `--music` or `--bg` path before starting the render.
 - `Hook:` and `Tags:` lines under a plain title line are no longer read aloud as part of the story.
