@@ -1,4 +1,5 @@
 import json
+import unicodedata
 
 import pytest
 
@@ -222,3 +223,17 @@ def test_replacement_line_without_equals_is_reported(tmp_path):
     words.write_text("AITA\n", encoding="utf-8")
     with pytest.raises(ValueError, match="line 1"):
         load_replacements(words)
+
+
+@pytest.mark.parametrize(
+    ("title", "slug"),
+    [
+        ("Çığlık: İz!", "ciglik-iz"),
+        ("Сосед оставлял записки", "сосед-оставлял-записки"),
+        ("الجار الغريب", "الجار-الغريب"),
+        ("पड़ोसी का नोट", "पड़ोसी-का-नोट"),
+        ("???", "story"),
+    ],
+)
+def test_file_names_keep_non_latin_titles(title, slug):
+    assert slugify(title) == unicodedata.normalize("NFC", slug)

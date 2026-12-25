@@ -29,9 +29,17 @@ class Video:
 
 
 def slugify(text: str, max_len: int = 48) -> str:
-    text = unicodedata.normalize("NFKD", text.replace("ı", "i").replace("İ", "I"))
-    text = text.encode("ascii", "ignore").decode()
-    text = re.sub(r"[^a-zA-Z0-9]+", "-", text).strip("-").lower()
+    """A file name from a title: Latin letters lose their accents, other scripts are kept as they are."""
+    kept: list[str] = []
+    latin = False
+    for char in unicodedata.normalize("NFKD", text.replace("ı", "i").replace("İ", "I")):
+        mark = unicodedata.category(char).startswith("M")
+        if mark and latin:
+            continue
+        if not mark:
+            latin = char.isascii()
+        kept.append(char if mark or char.isalnum() else "-")
+    text = re.sub(r"-+", "-", unicodedata.normalize("NFC", "".join(kept))).strip("-").lower()
     return text[:max_len].rstrip("-") or "story"
 
 

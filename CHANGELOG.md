@@ -13,6 +13,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Stories with Russian, Arabic, Hindi and other non-Latin titles get their own file names instead of all being `story.mp4`.
 - Reject zero or negative values for `--words-per-caption`, `--part-seconds` and `--scene-seconds`, and negative `--music-volume`.
 - `storyreel make` and `storyreel demo` report a missing `--music` or `--bg` path before starting the render.
 - `Hook:` and `Tags:` lines under a plain title line are no longer read aloud as part of the story.
