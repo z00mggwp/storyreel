@@ -219,3 +219,20 @@ def test_hook_and_tags_under_a_plain_title_are_not_read_aloud():
 
     assert (story.title, story.hook, story.hashtags) == ("My title", "Wait for it.", ["a", "b"])
     assert story.body == "The story. Hook: stays here."
+
+
+def test_make_applies_the_word_list(tmp_path, monkeypatch):
+    story, words = tmp_path / "s.txt", tmp_path / "words.txt"
+    story.write_text("AITA?\n\nAITA for leaving.", encoding="utf-8")
+    words.write_text("AITA = am I wrong", encoding="utf-8")
+    seen = []
+    monkeypatch.setattr("storyreel.cli._render", lambda story, args: seen.append(story))
+
+    assert main(["make", str(story), "--replace", str(words)]) == 0
+    assert (seen[0].title, seen[0].body) == ("am I wrong?", "am I wrong for leaving.")
+    assert main(["make", str(story), "--replace", str(tmp_path / "none.txt")]) == 1
+
+
+def test_no_arguments_shows_help(capsys):
+    assert main([]) == 0
+    assert "storyreel demo" in capsys.readouterr().out

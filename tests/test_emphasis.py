@@ -28,4 +28,4 @@ class TestEmphasis(TestCase):
         with TemporaryDirectory() as out, patch("storyreel.pipeline.render"):
             with patch.object(voice, "synthesize", wraps=voice.synthesize) as speak:
                 make_videos(story, out, tts=voice)
-            self.assertEqual(speak.call_args.args[0], "Title\nSay yes! Keep 2*3*4 **bold** *unfinished")
+            self.assertEqual(speak.call_args.args[0], "Title\nSay yes! Keep 2*3*4 bold *unfinished")

@@ -6,7 +6,7 @@ from storyreel.captions import CAPTION_PRESETS, CaptionStyle, build_ass, build_s
 from storyreel.llm import parse_json_reply
 from storyreel.pipeline import slugify
 from storyreel.platforms import post_text, text_for
-from storyreel.story import parse_story, sentences, split_parts
+from storyreel.story import Story, apply_replacements, load_replacements, parse_story, sentences, split_parts
 from storyreel.timing import Word, align, estimate
 
 
@@ -194,3 +194,31 @@ def test_slugify():
 
 def test_parse_json_reply_tolerates_fences():
     assert parse_json_reply('Sure!\n```json\n{"title": "x"}\n```') == {"title": "x"}
+
+
+def test_pasted_post_marks_and_links_are_not_read():
+    story = parse_story(
+        "# AITA?\n\n> My sister sent https://example.com/a?x=1. See [this post](https://example.com/p) "
+        "(www.example.com) &amp; **tell me**.\n\nSay *never* again, 2*3 = 6, snake__case stays."
+    )
+    assert story.title == "AITA?"
+    assert story.body == "My sister sent. See this post & tell me.\n\nSay *never* again, 2*3 = 6, snake__case stays."
+
+
+def test_story_that_is_only_a_link_is_empty():
+    with pytest.raises(ValueError, match="empty"):
+        parse_story("Title\n\nhttps://example.com/only")
+
+
+def test_replacements_swap_whole_words_once(tmp_path):
+    words = tmp_path / "words.txt"
+    words.write_text("# comment\n\nAITA = am I the jerk\njerk = fool\nkill = unalive\n", encoding="utf-8")
+    story = apply_replacements(Story(title="aita?", hook="Jerk.", body="I could kill. Good skills."), load_replacements(words))
+    assert (story.title, story.hook, story.body) == ("am I the jerk?", "fool.", "I could unalive. Good skills.")
+
+
+def test_replacement_line_without_equals_is_reported(tmp_path):
+    words = tmp_path / "words.txt"
+    words.write_text("AITA\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="line 1"):
+        load_replacements(words)

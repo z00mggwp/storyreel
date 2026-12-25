@@ -65,6 +65,17 @@ The first one just said: your plant needs water...
 Optional headers: `Title:`, `Hook:` (spoken right after the title), `Tags:`. JSON works too:
 `{"title": "...", "hook": "...", "story": "...", "hashtags": ["..."]}`.
 
+You can paste a post as it is: links are not read aloud (a `[label](link)` keeps its label), and bold,
+quote and heading marks and HTML entities such as `&amp;` are cleaned up.
+
+To change how words are said, give `--replace words.txt`:
+
+```text
+# word = replacement, whole words, any letter case
+AITA = am I the jerk
+TIFU = today I messed up
+```
+
 Wrap a single word in asterisks in the hook or body (`I would *never* do that.`) to show it in red
 and 15% larger in the video captions. Speech, title cards and SRT subtitles omit the markers.
 
@@ -90,6 +101,7 @@ storyreel upload-youtube out/video.mp4 # upload (private) with title/description
 | `--rate` | `+8%` | speaking speed; storytime videos usually sound best at `+5%`…`+15%` |
 | `--bg` | gradient | video file or folder of clips (MP4, M4V, MOV, MKV, WebM, AVI). Use `--bg clips/ --seed 42` to repeat the random choices for each part. |
 | `--bg-bottom` | off | split screen: a video or folder for the lower half (gameplay, satisfying clips). `--bg` or `--images` fills the top half and the captions sit on the seam |
+| `--replace` | – | word list, one `word = replacement` per line, for both speech and captions: spell out `AITA`, or swap words a platform punishes |
 | `--images` | – | animated scenes: a folder, `pollinations` (free) or `openai` |
 | `--visual-style`, `--scene-seconds` | cinematic illustration, `5` | look of generated pictures, time per picture |
 | `--music`, `--music-volume` | – , `0.16` | background music, ducked under the voice |

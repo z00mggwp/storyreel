@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import html
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 #: Default speaking speed used for estimates (words per minute, at rate +0%).
@@ -36,6 +37,62 @@ class Story:
         return self.words / wpm * 60
 
 
+_LINK = re.compile(r"!?\[([^\]\n]*)\]\([^)\s]*\)")
+_URL = re.compile(r"""<?(?:https?://|www\.)[^\s<>()]*[^\s<>().,!?;:'"*]>?""", re.I)
+_MARKS = re.compile(r"(?<!\w)(\*\*|__|~~)(?=\S)(.+?)(?<=\S)\1(?!\w)")
+_LINE_MARKS = re.compile(r"^[ \t]*(?:>+|#{1,6}(?=[ \t]))[ \t]*", re.M)
+
+
+def clean_text(text: str) -> str:
+    """Removes what a pasted web post carries that should not be read aloud or captioned.
+
+    Links keep their label, bare addresses go, and so do bold, strike-through, quote and heading marks
+    and HTML entities. A single ``*word*`` stays: it marks emphasis.
+    """
+    text = html.unescape(text).replace("\u200b", "")
+    text = _LINK.sub(r"\1", text)
+    text, links = _URL.subn("", text)
+    if links:
+        text = re.sub(r"\([ \t]*\)", "", text)
+        text = re.sub(r"[ \t]+([.,!?;:])", r"\1", text)
+    text = _LINE_MARKS.sub("", _MARKS.sub(r"\2", text))
+    return re.sub(r"[ \t]{2,}", " ", text).strip()
+
+
+def _cleaned(story: Story) -> Story:
+    story = replace(story, title=clean_text(story.title), hook=clean_text(story.hook), body=clean_text(story.body))
+    if not story.body:
+        raise ValueError("The story is empty: put the title on the first line and the story below it.")
+    return story
+
+
+def load_replacements(path: str | Path) -> list[tuple[str, str]]:
+    """Reads a word list: one ``word = replacement`` per line; empty lines and ``#`` lines are skipped."""
+    pairs = []
+    for number, line in enumerate(Path(path).read_text(encoding="utf-8-sig").splitlines(), start=1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        old, found, new = line.partition("=")
+        if not found or not old.strip():
+            raise ValueError(f"{path}, line {number}: expected 'word = replacement'")
+        pairs.append((old.strip(), new.strip()))
+    return pairs
+
+
+def apply_replacements(story: Story, pairs: list[tuple[str, str]]) -> Story:
+    """Swaps whole words or phrases in the title, hook and body, ignoring case."""
+    if not pairs:
+        return story
+    # One pass, longest first, so a replacement is never replaced again.
+    pairs = sorted(pairs, key=lambda pair: -len(pair[0]))
+    pattern = re.compile(r"(?<!\w)(?:" + "|".join(f"({re.escape(old)})" for old, _ in pairs) + r")(?!\w)", re.I)
+
+    def swap(text: str) -> str:
+        return pattern.sub(lambda m: pairs[m.lastindex - 1][1], text)  # type: ignore[operator]
+
+    return replace(story, title=swap(story.title), hook=swap(story.hook), body=swap(story.body))
+
+
 def parse_story(text: str, lang: str = "en") -> Story:
     """Parses a story file.
 
@@ -46,13 +103,14 @@ def parse_story(text: str, lang: str = "en") -> Story:
     stripped = text.strip()
     if stripped.startswith("{"):
         data = json.loads(stripped)
-        return Story(
+        story = Story(
             title=str(data.get("title", "")).strip(),
             body=str(data.get("story") or data.get("body") or "").strip(),
             hook=str(data.get("hook", "")).strip(),
             hashtags=_tags(data.get("hashtags", [])),
             lang=str(data.get("lang", lang)),
         )
+        return _cleaned(story)
 
     title = hook = ""
     tags: list[str] = []
@@ -95,7 +153,7 @@ def parse_story(text: str, lang: str = "en") -> Story:
     body = "\n".join(rest).strip()
     if not body:
         raise ValueError("The story is empty: put the title on the first line and the story below it.")
-    return Story(title=title, body=body, hook=hook, hashtags=tags, lang=lang)
+    return _cleaned(Story(title=title, body=body, hook=hook, hashtags=tags, lang=lang))
 
 
 def load_story(path: str | Path, lang: str = "en") -> Story:

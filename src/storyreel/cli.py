@@ -17,7 +17,7 @@ from .pipeline import Video, make_videos, slugify
 from .platforms import PLATFORMS
 from .render import Background, RenderOptions
 from .scenes import DEFAULT_VISUAL_STYLE, get_images
-from .story import Story, load_story, split_parts, wpm_for
+from .story import Story, apply_replacements, load_replacements, load_story, split_parts, wpm_for
 from .tts import get_tts
 
 
@@ -90,6 +90,7 @@ def _common(p: argparse.ArgumentParser) -> None:
         default=None,
         help="split screen: a video or folder for the lower half (gameplay, satisfying clips); --bg or --images fills the top",
     )
+    p.add_argument("--replace", default=None, metavar="FILE", help=REPLACE_HELP)
     p.add_argument("--music", default=None, help="background music file; it is ducked under the voice")
     p.add_argument("--music-volume", type=_non_negative_float, default=0.16)
     p.add_argument("--tts", default="edge", choices=["edge", "elevenlabs", "openai", "silent"], help="voice engine (default: edge, free)")
@@ -123,6 +124,13 @@ def _common(p: argparse.ArgumentParser) -> None:
     p.add_argument("--seed", type=int, default=None, help="make background choices reproducible")
 
 
+REPLACE_HELP = "word list, one 'word = replacement' per line, applied to speech and captions (e.g. AITA = am I the jerk)"
+
+
+def _replacements(a: argparse.Namespace) -> list[tuple[str, str]]:
+    return load_replacements(a.replace) if a.replace else []
+
+
 STORY_EXTENSIONS = {".txt", ".md", ".json"}
 
 
@@ -141,9 +149,12 @@ def _story_files(paths: list[str]) -> list[Path]:
 
 
 def _check_media_paths(a: argparse.Namespace) -> bool:
-    """Report a missing --music, --bg or --bg-bottom path before any voicing or rendering starts."""
+    """Report a missing --music, --bg, --bg-bottom or --replace path before any voicing or rendering starts."""
     if a.music and not Path(a.music).is_file():
         print(f"storyreel: --music file not found: {a.music}", file=sys.stderr)
+        return False
+    if a.replace and not Path(a.replace).is_file():
+        print(f"storyreel: --replace file not found: {a.replace}", file=sys.stderr)
         return False
     for flag, value in (("--bg", a.bg), ("--bg-bottom", a.bg_bottom)):
         if value and not Path(value).exists():
@@ -157,10 +168,11 @@ def _make(a: argparse.Namespace) -> int:
     if not _check_media_paths(a):
         return 1
     files = _story_files(a.story)
+    pairs = _replacements(a)  # read once, so a mistake in the list stops before any rendering
     if len(files) == 1:
         path = files[0]
         try:
-            story = load_story(path, lang=a.lang or "en")
+            story = apply_replacements(load_story(path, lang=a.lang or "en"), pairs)
         except FileNotFoundError:
             print(f"storyreel: no such story file: {path}", file=sys.stderr)
             return 1
@@ -171,7 +183,7 @@ def _make(a: argparse.Namespace) -> int:
     for n, path in enumerate(files, start=1):
         print(f"[{n}/{len(files)}] {path}", file=sys.stderr)
         try:
-            story = load_story(path, lang=a.lang or "en")
+            story = apply_replacements(load_story(path, lang=a.lang or "en"), pairs)
             name = slugify(story.title)
             if name in titles:
                 raise ValueError(f"same title as {titles[name]}, its videos would be overwritten")
@@ -190,9 +202,10 @@ def _check(a: argparse.Namespace) -> int:
     seconds = a.part_seconds or PLATFORMS[a.platform].part_seconds
     failed = 0
     titles: dict[str, Path] = {}
+    pairs = _replacements(a)
     for path in _story_files(a.story):
         try:
-            story = load_story(path, lang=a.lang or "en")
+            story = apply_replacements(load_story(path, lang=a.lang or "en"), pairs)
             name = slugify(story.title)
             if name in titles:
                 raise ValueError(f"same title as {titles[name]}, its videos would be overwritten")
@@ -281,7 +294,7 @@ def main(argv: list[str] | None = None) -> int:
         prog="storyreel", description="Turn stories into viral-style vertical videos for TikTok, Reels and Shorts."
     )
     ap.add_argument("--version", action="version", version=f"storyreel {__version__}")
-    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub = ap.add_subparsers(dest="cmd")
 
     p = sub.add_parser("make", help="make videos from story files (.txt / .md / .json)")
     p.add_argument("story", nargs="+", help="one or more story files, or folders of them")
@@ -292,6 +305,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--lang", default=None, help="story language (default: en)")
     p.add_argument("--platform", default="all", choices=list(PLATFORMS))
     p.add_argument("--part-seconds", type=_positive_float, default=None, help="max length of one part (default per platform)")
+    p.add_argument("--replace", default=None, metavar="FILE", help=REPLACE_HELP)
 
     p = sub.add_parser("auto", help="let an LLM write an original story about TOPIC, then make the videos")
     p.add_argument("topic")
@@ -324,6 +338,10 @@ def main(argv: list[str] | None = None) -> int:
 
     a = ap.parse_args(argv)
 
+    if a.cmd is None:  # a first run with no arguments: show what there is
+        ap.print_help()
+        print("\nStart here: storyreel demo")
+        return 0
     if a.cmd == "make":
         return _make(a)
     elif a.cmd == "check":
@@ -333,11 +351,13 @@ def main(argv: list[str] | None = None) -> int:
 
         if not _check_media_paths(a):
             return 1
-        _render(SAMPLES.get(a.lang or "en", SAMPLES["en"]), a)
+        _render(apply_replacements(SAMPLES.get(a.lang or "en", SAMPLES["en"]), _replacements(a)), a)
     elif a.cmd in ("auto", "write"):
         from .llm import write_story
 
+        pairs = _replacements(a) if a.cmd == "auto" else []
         story = write_story(a.topic, lang=a.lang or "en", words=a.words, provider=a.provider, model=a.model)
+        story = apply_replacements(story, pairs)
         data = json.dumps(
             {"title": story.title, "hook": story.hook, "story": story.body, "hashtags": story.hashtags, "lang": story.lang},
             ensure_ascii=False,
