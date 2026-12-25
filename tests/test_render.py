@@ -140,3 +140,17 @@ def test_background_folder(tmp_path, monkeypatch):
 def test_empty_background_folder(tmp_path):
     with pytest.raises(ValueError, match="No supported video files"):
         make_videos(Story(title="Test", hook="Start.", body="Story."), tmp_path, tts=SilentTTS(), background=Background(tmp_path))
+
+
+def test_picture_as_background_renders_and_ends(tmp_path):
+    find_ffmpeg()
+    picture = tmp_path / "bg.jpg"
+    run(["-f", "lavfi", "-i", "color=c=red:s=320x240", "-frames:v", "1", str(picture)])
+    (video,) = make_videos(
+        Story(title="Picture", body="One short sentence."),
+        tmp_path / "out",
+        tts=SilentTTS(wpm=400),
+        background=Background(picture),
+        render_options=RenderOptions(width=270, height=480, fps=15, preset="ultrafast"),
+    )
+    assert abs(media_duration(video.path) - video.duration) < 0.5

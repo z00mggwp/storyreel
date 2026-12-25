@@ -10,6 +10,9 @@ from pathlib import Path
 
 from . import ffmpeg
 
+#: a still picture given as a background is held for the whole video
+PICTURE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
+
 #: Colour sets for the generated animated background (used when no background video is given).
 PALETTES = [
     ["0f0c29", "302b63", "24243e", "6a3093"],
@@ -67,7 +70,9 @@ def build_command(
     args: list[str] = []
 
     def add_clip(clip: Background, clip_duration: float | None) -> None:
-        if clip_duration is not None and clip_duration > total + 1:
+        if Path(clip.path).suffix.lower() in PICTURE_EXTENSIONS:  # type: ignore[arg-type]
+            args.extend(["-loop", "1", "-framerate", str(fps)])
+        elif clip_duration is not None and clip_duration > total + 1:
             start = rnd.uniform(0, clip_duration - total - 0.5) if clip.random_start else 0.0
             args.extend(["-ss", f"{start:.2f}"])
         else:
@@ -147,8 +152,13 @@ def render(
 ) -> Path:
     out = Path(out).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
-    bg_duration = ffmpeg.media_duration(bg.path) if bg.path else None
-    bottom_duration = ffmpeg.media_duration(bottom.path) if bottom and bottom.path else None
+
+    def length(clip: Background | None) -> float | None:
+        if clip is None or clip.path is None or Path(clip.path).suffix.lower() in PICTURE_EXTENSIONS:
+            return None
+        return ffmpeg.media_duration(clip.path)
+
+    bg_duration, bottom_duration = length(bg), length(bottom)
     work = Path(tempfile.mkdtemp(prefix="storyreel-"))
     try:
         # run inside the temp dir so the subtitle path needs no escaping (Windows drive letters, spaces)
