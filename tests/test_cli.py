@@ -121,6 +121,43 @@ def test_cli_rejects_invalid_caption_y(value, capsys):
     assert "argument --caption-y: expected a fraction between 0 and 1" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    ("args", "flag", "message"),
+    [
+        (["--words-per-caption=0"], "--words-per-caption", "expected a whole number greater than 0"),
+        (["--words-per-caption=-1"], "--words-per-caption", "expected a whole number greater than 0"),
+        (["--part-seconds=0"], "--part-seconds", "expected a number greater than 0"),
+        (["--part-seconds=-5"], "--part-seconds", "expected a number greater than 0"),
+        (["--scene-seconds=0"], "--scene-seconds", "expected a number greater than 0"),
+        (["--scene-seconds=-1"], "--scene-seconds", "expected a number greater than 0"),
+        (["--music-volume=-1"], "--music-volume", "expected a number 0 or greater"),
+    ],
+)
+def test_cli_rejects_invalid_numeric_options(args, flag, message, capsys):
+    with pytest.raises(SystemExit) as exc:
+        main(["make", "unused-story.txt", *args])
+
+    assert exc.value.code == 2
+    assert f"argument {flag}: {message}" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("value", ["0", "-5"])
+def test_check_rejects_non_positive_part_seconds(value, capsys):
+    with pytest.raises(SystemExit) as exc:
+        main(["check", "unused-story.txt", f"--part-seconds={value}"])
+
+    assert exc.value.code == 2
+    assert "argument --part-seconds: expected a number greater than 0" in capsys.readouterr().err
+
+
+def test_cli_allows_zero_music_volume(monkeypatch):
+    seen = []
+    monkeypatch.setattr("storyreel.cli._render", lambda story, args: seen.append(args.music_volume))
+
+    assert main(["demo", "--music-volume", "0"]) == 0
+    assert seen == [0.0]
+
+
 @pytest.mark.parametrize("subcommand", ["make", "auto", "demo"])
 def test_render_commands_document_caption_y(subcommand, capsys):
     with pytest.raises(SystemExit) as exc:

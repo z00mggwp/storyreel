@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import sys
@@ -42,6 +43,39 @@ def _video_size(value: str) -> tuple[int, int]:
     return width, height
 
 
+def _positive_int(value: str) -> int:
+    message = "expected a whole number greater than 0"
+    try:
+        number = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(message) from exc
+    if number <= 0:
+        raise argparse.ArgumentTypeError(message)
+    return number
+
+
+def _positive_float(value: str) -> float:
+    message = "expected a number greater than 0"
+    try:
+        number = float(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(message) from exc
+    if not math.isfinite(number) or number <= 0:
+        raise argparse.ArgumentTypeError(message)
+    return number
+
+
+def _non_negative_float(value: str) -> float:
+    message = "expected a number 0 or greater"
+    try:
+        number = float(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(message) from exc
+    if not math.isfinite(number) or number < 0:
+        raise argparse.ArgumentTypeError(message)
+    return number
+
+
 def _caption_color(value: str) -> str:
     if not re.fullmatch(r"#?[0-9A-Fa-f]{6}", value):
         raise argparse.ArgumentTypeError("expected six hexadecimal digits (RRGGBB), optionally prefixed by #")
@@ -52,12 +86,12 @@ def _common(p: argparse.ArgumentParser) -> None:
     p.add_argument("--lang", default=None, help="story language: en, tr, de, es, fr, pt ... (default: en)")
     p.add_argument("--bg", default=None, help="background video or folder (random clip per part). Default: animated gradient")
     p.add_argument("--music", default=None, help="background music file; it is ducked under the voice")
-    p.add_argument("--music-volume", type=float, default=0.16)
+    p.add_argument("--music-volume", type=_non_negative_float, default=0.16)
     p.add_argument("--tts", default="edge", choices=["edge", "elevenlabs", "openai", "silent"], help="voice engine (default: edge, free)")
     p.add_argument("--voice", default=None, help="ElevenLabs voice ID or Edge voice name, see `storyreel voices --lang tr`")
     p.add_argument("--rate", default="+8%", help="speaking speed for edge voices, e.g. +15%%")
     p.add_argument("--platform", default="all", choices=list(PLATFORMS), help="length and post-text preset")
-    p.add_argument("--part-seconds", type=float, default=None, help="max length of one part (default per platform)")
+    p.add_argument("--part-seconds", type=_positive_float, default=None, help="max length of one part (default per platform)")
     p.add_argument("--out", default="out", help="output folder")
     p.add_argument("--size", type=_video_size, default="1080x1920", help="video size WIDTHxHEIGHT")
     p.add_argument("--font", default="Arial")
@@ -71,7 +105,7 @@ def _common(p: argparse.ArgumentParser) -> None:
     )
     p.add_argument("--top-text", default="", help="show a short line at the top throughout each video")
     p.add_argument("--style", choices=CAPTION_PRESETS, default="default", help="caption preset (hype: one large word at a time)")
-    p.add_argument("--words-per-caption", type=int, help="override the preset's word count")
+    p.add_argument("--words-per-caption", type=_positive_int, help="override the preset's word count")
     p.add_argument("--no-upper", action="store_true", help="keep caption casing")
     p.add_argument("--no-progress-bar", action="store_true")
     p.add_argument(
@@ -80,7 +114,7 @@ def _common(p: argparse.ArgumentParser) -> None:
         help="animated scenes instead of a background video: a folder of pictures, or generate them with openai / pollinations (free)",
     )
     p.add_argument("--visual-style", default=None, help="style added to every image prompt, e.g. 'pixar style 3d animation'")
-    p.add_argument("--scene-seconds", type=float, default=5.0, help="about how long each picture stays on screen")
+    p.add_argument("--scene-seconds", type=_positive_float, default=5.0, help="about how long each picture stays on screen")
     p.add_argument("--seed", type=int, default=None, help="make background choices reproducible")
 
 
@@ -250,7 +284,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("story", nargs="+", help="one or more story files, or folders of them")
     p.add_argument("--lang", default=None, help="story language (default: en)")
     p.add_argument("--platform", default="all", choices=list(PLATFORMS))
-    p.add_argument("--part-seconds", type=float, default=None, help="max length of one part (default per platform)")
+    p.add_argument("--part-seconds", type=_positive_float, default=None, help="max length of one part (default per platform)")
 
     p = sub.add_parser("auto", help="let an LLM write an original story about TOPIC, then make the videos")
     p.add_argument("topic")
