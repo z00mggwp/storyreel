@@ -79,6 +79,17 @@ def _plan(story: Story, tts: TTS, seconds: float, tmp: Path, t: dict, on_progres
     return speeches
 
 
+def _clips(bg: Background) -> list[Path]:
+    """The clips to choose from when a background is a folder; empty when it is a file or a gradient."""
+    if bg.path is None or not Path(bg.path).is_dir():
+        return []
+    extensions = {".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi"}
+    clips = sorted(p for p in Path(bg.path).iterdir() if p.suffix.lower() in extensions and p.is_file())
+    if not clips:
+        raise ValueError(f"No supported video files in background folder: {bg.path}")
+    return clips
+
+
 def make_videos(
     story: Story,
     out_dir: str | Path = "out",
@@ -86,6 +97,7 @@ def make_videos(
     platform: str = "all",
     tts: TTS | None = None,
     background: Background | None = None,
+    bottom: Background | None = None,
     render_options: RenderOptions | None = None,
     style: CaptionStyle | None = None,
     part_seconds: float | None = None,
@@ -99,18 +111,17 @@ def make_videos(
     With ``images`` (a folder or an image generator) the background is an animation: one picture per
     scene of about ``scene_seconds``, with slow zoom / pan moves and cross-fades, instead of ``background``.
 
+    With ``bottom`` (a video file or a folder of clips) the screen is split: the background or the
+    animation on top, this clip below.
+
     Writes each MP4 with matching SRT subtitles and JSON post metadata to ``out_dir``.
     """
     if platform not in PLATFORMS:
         raise ValueError(f"Unknown platform {platform!r}: use one of {', '.join(PLATFORMS)}")
     tts = tts or EdgeTTS(lang=story.lang)
     bg = background or Background()
-    clips = []
-    if bg.path is not None and Path(bg.path).is_dir():
-        extensions = {".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi"}
-        clips = sorted(p for p in Path(bg.path).iterdir() if p.suffix.lower() in extensions and p.is_file())
-        if not clips:
-            raise ValueError(f"No supported video files in background folder: {bg.path}")
+    clips = _clips(bg)
+    bottom_clips = _clips(bottom) if bottom else []
     opts = render_options or RenderOptions()
     seconds = part_seconds or PLATFORMS[platform].part_seconds
     t = text_for(story.lang)
@@ -154,12 +165,19 @@ def make_videos(
                 if on_progress:
                     on_progress(f"part {i}/{n}: animate {len(scenes)} scenes")
                 anim = render_scenes(
-                    pics, scenes, Path(tmp) / f"scenes{i}.mp4", width=opts.width, height=opts.height, fps=opts.fps, seed=part_opts.seed
+                    pics,
+                    scenes,
+                    Path(tmp) / f"scenes{i}.mp4",
+                    width=opts.width,
+                    height=opts.height // 4 * 2 if bottom else opts.height,
+                    fps=opts.fps,
+                    seed=part_opts.seed,
                 )
                 part_bg = Background(anim, random_start=False, dim=0.1)
             if on_progress:
                 on_progress(f"part {i}/{n}: render")
-            render(speech.audio, ass, path, speech.duration, part_bg, part_opts)
+            part_bottom = replace(bottom, path=random.Random(part_opts.seed).choice(bottom_clips)) if bottom_clips else bottom
+            render(speech.audio, ass, path, speech.duration, part_bg, part_opts, **({"bottom": part_bottom} if part_bottom else {}))
             path.with_suffix(".srt").write_text(build_srt(words, title_words=title_words, style=style), encoding="utf-8")
             post = post_text(story.title, story.hashtags, story.lang, i, n, platform)
             video = Video(path, i, n, round(speech.duration + opts.tail, 2), post)

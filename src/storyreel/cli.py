@@ -85,6 +85,11 @@ def _caption_color(value: str) -> str:
 def _common(p: argparse.ArgumentParser) -> None:
     p.add_argument("--lang", default=None, help="story language: en, tr, de, es, fr, pt ... (default: en)")
     p.add_argument("--bg", default=None, help="background video or folder (random clip per part). Default: animated gradient")
+    p.add_argument(
+        "--bg-bottom",
+        default=None,
+        help="split screen: a video or folder for the lower half (gameplay, satisfying clips); --bg or --images fills the top",
+    )
     p.add_argument("--music", default=None, help="background music file; it is ducked under the voice")
     p.add_argument("--music-volume", type=_non_negative_float, default=0.16)
     p.add_argument("--tts", default="edge", choices=["edge", "elevenlabs", "openai", "silent"], help="voice engine (default: edge, free)")
@@ -100,8 +105,8 @@ def _common(p: argparse.ArgumentParser) -> None:
     p.add_argument(
         "--caption-y",
         type=_caption_position,
-        default=CaptionStyle.y,
-        help="caption centre as a fraction of the video height from the top (0 to 1; default: %(default)s)",
+        default=None,
+        help=f"caption centre as a fraction of the video height from the top (0 to 1; default: {CaptionStyle.y}, 0.5 with --bg-bottom)",
     )
     p.add_argument("--top-text", default="", help="show a short line at the top throughout each video")
     p.add_argument("--style", choices=CAPTION_PRESETS, default="default", help="caption preset (hype: one large word at a time)")
@@ -136,13 +141,14 @@ def _story_files(paths: list[str]) -> list[Path]:
 
 
 def _check_media_paths(a: argparse.Namespace) -> bool:
-    """Report a missing --music or --bg path before any voicing or rendering starts."""
+    """Report a missing --music, --bg or --bg-bottom path before any voicing or rendering starts."""
     if a.music and not Path(a.music).is_file():
         print(f"storyreel: --music file not found: {a.music}", file=sys.stderr)
         return False
-    if a.bg and not Path(a.bg).exists():
-        print(f"storyreel: --bg path not found: {a.bg}", file=sys.stderr)
-        return False
+    for flag, value in (("--bg", a.bg), ("--bg-bottom", a.bg_bottom)):
+        if value and not Path(value).exists():
+            print(f"storyreel: {flag} path not found: {value}", file=sys.stderr)
+            return False
     return True
 
 
@@ -215,7 +221,7 @@ def _render(story: Story, a: argparse.Namespace) -> list[Video]:
         highlight=a.highlight,
         progress_color=a.highlight,
         uppercase=not a.no_upper,
-        y=a.caption_y,
+        y=a.caption_y if a.caption_y is not None else (0.5 if a.bg_bottom else preset.y),
         top_text=a.top_text,
         max_words=preset.max_words if a.words_per_caption is None else a.words_per_caption,
         progress_bar=not a.no_progress_bar,
@@ -226,6 +232,7 @@ def _render(story: Story, a: argparse.Namespace) -> list[Video]:
         platform=a.platform,
         tts=get_tts(a.tts, voice=a.voice, lang=story.lang, rate=a.rate),
         background=Background(Path(a.bg) if a.bg else None),
+        bottom=Background(Path(a.bg_bottom)) if a.bg_bottom else None,
         render_options=RenderOptions(width=w, height=h, music=Path(a.music) if a.music else None, music_volume=a.music_volume, seed=a.seed),
         style=style,
         part_seconds=a.part_seconds,

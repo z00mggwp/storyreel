@@ -27,6 +27,7 @@ Homebrew), use `pipx install git+https://github.com/z00mggwp/storyreel`. If Wind
 pip install git+https://github.com/z00mggwp/storyreel
 storyreel demo                      # renders a sample story into ./out — nothing else needed
 storyreel make my-story.txt --bg minecraft-parkour.mp4 --music lofi.mp3
+storyreel make my-story.txt --bg subway.mp4 --bg-bottom parkour.mp4   # split screen
 storyreel auto "a babysitter finds a door that wasn't there yesterday" --lang en   # LLM writes it
 ```
 
@@ -42,6 +43,7 @@ storyreel auto "a babysitter finds a door that wasn't there yesterday" --lang en
   brought to life with slow zoom and pan camera moves and cross-fades, timed to the narration
 - 🎮 **Any background**: your gameplay / satisfying / nature clip is cropped to 9:16 and starts at a
   random point each time, so no two videos look the same. No clip? An animated gradient is generated
+- 🪓 **Split screen**: a gameplay or satisfying clip in the lower half with `--bg-bottom`, captions on the seam
 - 🎵 **Music ducking**: background music gets quieter whenever the narrator speaks
 - 📝 **Post text**: title, caption and hashtags for TikTok, Reels and Shorts saved next to every video
 - 🤖 **Optional LLM writer**: OpenAI, or any OpenAI-compatible server (Ollama, Groq, OpenRouter…)
@@ -87,6 +89,7 @@ storyreel upload-youtube out/video.mp4 # upload (private) with title/description
 | `--voice` | per language | e.g. `en-US-AvaMultilingualNeural`, `tr-TR-EmelNeural` |
 | `--rate` | `+8%` | speaking speed; storytime videos usually sound best at `+5%`…`+15%` |
 | `--bg` | gradient | video file or folder of clips (MP4, M4V, MOV, MKV, WebM, AVI). Use `--bg clips/ --seed 42` to repeat the random choices for each part. |
+| `--bg-bottom` | off | split screen: a video or folder for the lower half (gameplay, satisfying clips). `--bg` or `--images` fills the top half and the captions sit on the seam |
 | `--images` | – | animated scenes: a folder, `pollinations` (free) or `openai` |
 | `--visual-style`, `--scene-seconds` | cinematic illustration, `5` | look of generated pictures, time per picture |
 | `--music`, `--music-volume` | – , `0.16` | background music, ducked under the voice |

@@ -34,6 +34,51 @@ def test_build_command_short_background_loops():
     assert args[:2] == ["-stream_loop", "-1"] and "-ss" not in args
 
 
+def test_build_command_split_screen():
+    args = build_command(
+        Path("v.mp3"),
+        "c.ass",
+        Path("o.mp4"),
+        10.0,
+        Background(),
+        RenderOptions(seed=1, music=Path("m.mp3")),
+        bottom=Background(Path("low.mp4")),
+        bottom_duration=600,
+    )
+    assert args[3].startswith("gradients=s=1080x960")
+    inputs = [args[i + 1] for i, a in enumerate(args) if a == "-i"]
+    assert inputs[1:] == ["v.mp3", "m.mp3", "low.mp4"]
+    graph = args[args.index("-filter_complex") + 1]
+    assert "[3:v]scale=1080:960" in graph and "[top][low]vstack,ass=c.ass[v]" in graph
+
+
+def test_split_screen_render(tmp_path):
+    """The top half comes from --bg, the lower half from the bottom folder."""
+    find_ffmpeg()
+    top, low = tmp_path / "top.mp4", tmp_path / "low"
+    low.mkdir()
+    run(["-f", "lavfi", "-i", "color=c=red:s=320x240:r=15:d=4", "-pix_fmt", "yuv420p", str(top)])
+    run(["-f", "lavfi", "-i", "color=c=blue:s=320x240:r=15:d=4", "-pix_fmt", "yuv420p", str(low / "a.mp4")])
+    story = Story(title="Split", body="One short sentence.")
+    (video,) = make_videos(
+        story,
+        tmp_path / "out",
+        tts=SilentTTS(wpm=400),
+        background=Background(top),
+        bottom=Background(low),
+        render_options=RenderOptions(width=270, height=480, fps=15, preset="ultrafast", seed=1),
+    )
+    frame = tmp_path / "frame.rgb"
+    run(["-ss", "0.5", "-i", str(video.path), "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", str(frame)])
+    pixels = frame.read_bytes()
+
+    def pixel(y):
+        return pixels[(y * 270 + 5) * 3 : (y * 270 + 5) * 3 + 3]
+
+    assert pixel(10)[0] > 150 and pixel(10)[2] < 100
+    assert pixel(400)[2] > 150 and pixel(400)[0] < 100
+
+
 def test_ffmpeg_error_is_readable(tmp_path):
     with pytest.raises(FFmpegError, match="ffmpeg failed"):
         run(["-i", str(tmp_path / "missing.mp4"), str(tmp_path / "x.mp4")])

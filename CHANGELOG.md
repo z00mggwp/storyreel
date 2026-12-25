@@ -5,6 +5,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Split screen: `--bg-bottom` puts a gameplay or satisfying clip (file or folder) in the lower half, with the captions on the seam.
+
 ### Fixed
 
 - Reject zero or negative values for `--words-per-caption`, `--part-seconds` and `--scene-seconds`, and negative `--music-volume`.

@@ -54,34 +54,52 @@ def build_command(
     bg: Background,
     opts: RenderOptions,
     bg_duration: float | None = None,
+    bottom: Background | None = None,
+    bottom_duration: float | None = None,
 ) -> list[str]:
-    """Returns ffmpeg arguments (without the executable). ``ass_name`` is relative to the working dir."""
+    """Returns ffmpeg arguments (without the executable). ``ass_name`` is relative to the working dir.
+
+    With ``bottom``, the screen is split: ``bg`` fills the top half and ``bottom`` the lower half.
+    """
     rnd = random.Random(opts.seed)
     w, h, fps = opts.width, opts.height, opts.fps
     total = duration + opts.tail
     args: list[str] = []
 
+    def add_clip(clip: Background, clip_duration: float | None) -> None:
+        if clip_duration is not None and clip_duration > total + 1:
+            start = rnd.uniform(0, clip_duration - total - 0.5) if clip.random_start else 0.0
+            args.extend(["-ss", f"{start:.2f}"])
+        else:
+            args.extend(["-stream_loop", "-1"])
+        args.extend(["-i", str(clip.path)])
+
+    # yuv420p needs even heights.
+    top_h = h // 4 * 2 if bottom else h
+
     if bg.path is None:
         pal = rnd.choice(PALETTES)
         colors = ":".join(f"c{i}=0x{c}" for i, c in enumerate(pal))
-        args += ["-f", "lavfi", "-i", f"gradients=s={w}x{h}:r={fps}:n={len(pal)}:{colors}:speed=0.012:seed={rnd.randint(0, 99999)}"]
+        args += ["-f", "lavfi", "-i", f"gradients=s={w}x{top_h}:r={fps}:n={len(pal)}:{colors}:speed=0.012:seed={rnd.randint(0, 99999)}"]
     else:
-        if bg_duration is not None and bg_duration > total + 1:
-            start = rnd.uniform(0, bg_duration - total - 0.5) if bg.random_start else 0.0
-            args += ["-ss", f"{start:.2f}"]
-        else:
-            args += ["-stream_loop", "-1"]
-        args += ["-i", str(bg.path)]
+        add_clip(bg, bg_duration)
 
     args += ["-i", str(audio)]
     if opts.music:
         args += ["-stream_loop", "-1", "-i", str(opts.music)]
 
-    vf = [f"scale={w}:{h}:force_original_aspect_ratio=increase", f"crop={w}:{h}", "setsar=1", f"fps={fps}"]
-    if bg.path is not None and bg.dim > 0:
-        vf.append(f"eq=brightness={-bg.dim:.3f}")
-    vf.append(f"ass={ass_name}")
-    graph = f"[0:v]{','.join(vf)}[v];"
+    def fill(clip: Background, height: int) -> str:
+        chain = [f"scale={w}:{height}:force_original_aspect_ratio=increase", f"crop={w}:{height}", "setsar=1", f"fps={fps}"]
+        if clip.path is not None and clip.dim > 0:
+            chain.append(f"eq=brightness={-clip.dim:.3f}")
+        return ",".join(chain)
+
+    if bottom:
+        add_clip(bottom, bottom_duration)  # added last, so the audio inputs keep their numbers
+        index = 3 if opts.music else 2
+        graph = f"[0:v]{fill(bg, top_h)}[top];[{index}:v]{fill(bottom, h - top_h)}[low];[top][low]vstack,ass={ass_name}[v];"
+    else:
+        graph = f"[0:v]{fill(bg, h)},ass={ass_name}[v];"
     if opts.music:
         graph += (
             "[1:a]aresample=48000,asplit=2[voice][key];"
@@ -124,17 +142,22 @@ def build_command(
     return args
 
 
-def render(audio: Path, ass_text: str, out: Path, duration: float, bg: Background, opts: RenderOptions) -> Path:
+def render(
+    audio: Path, ass_text: str, out: Path, duration: float, bg: Background, opts: RenderOptions, bottom: Background | None = None
+) -> Path:
     out = Path(out).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
     bg_duration = ffmpeg.media_duration(bg.path) if bg.path else None
+    bottom_duration = ffmpeg.media_duration(bottom.path) if bottom and bottom.path else None
     work = Path(tempfile.mkdtemp(prefix="storyreel-"))
     try:
         # run inside the temp dir so the subtitle path needs no escaping (Windows drive letters, spaces)
         (work / "captions.ass").write_text(ass_text, encoding="utf-8")
         bg_abs = Background(Path(bg.path).resolve(), bg.random_start, bg.dim) if bg.path else bg
+        low = Background(Path(bottom.path).resolve(), bottom.random_start, bottom.dim) if bottom and bottom.path else None
         opts_abs = RenderOptions(**{**opts.__dict__, "music": Path(opts.music).resolve() if opts.music else None})
-        ffmpeg.run(build_command(Path(audio).resolve(), "captions.ass", out, duration, bg_abs, opts_abs, bg_duration), cwd=work)
+        command = build_command(Path(audio).resolve(), "captions.ass", out, duration, bg_abs, opts_abs, bg_duration, low, bottom_duration)
+        ffmpeg.run(command, cwd=work)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     return out
