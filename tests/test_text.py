@@ -1,4 +1,5 @@
 import json
+import re
 import unicodedata
 
 import pytest
@@ -237,3 +238,10 @@ def test_replacement_line_without_equals_is_reported(tmp_path):
 )
 def test_file_names_keep_non_latin_titles(title, slug):
     assert slugify(title) == unicodedata.normalize("NFC", slug)
+
+
+def test_a_very_long_word_is_shrunk_to_fit():
+    words = [Word("Donaudampfschifffahrtsgesellschaft", 0, 1), Word("short.", 2, 3)]
+    events = [line for line in build_ass(words, duration=3).splitlines() if line.startswith("Dialogue: 1,")]
+    assert "\\fs45}" in events[0]
+    assert not re.search(r"\\\\fs\d", events[1])

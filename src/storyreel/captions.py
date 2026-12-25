@@ -6,6 +6,9 @@ from dataclasses import dataclass, field
 
 from .timing import Word
 
+#: width of an average bold capital, as a share of the font size (on the generous side)
+_CHAR_WIDTH = 0.62
+
 
 @dataclass
 class CaptionStyle:
@@ -182,6 +185,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         # keep the caption on screen through short pauses so the screen never flashes empty
         chunk_end = nxt if nxt - ch.end < 1.5 else ch.end + 0.3
         texts = [_esc(upper(w.text, lang) if st.uppercase else w.text) for w in ch.words]
+        # Lines only wrap at spaces, so a single very long word has to be made smaller to stay on screen.
+        longest = max(len(t) * (1.15 if w.emphasized else 1.0) for t, w in zip(texts, ch.words, strict=True))
+        fitted = min(size, int((width - 2 * round(60 * scale)) / (longest * _CHAR_WIDTH)))
+        resize = f"\\fs{fitted}" if fitted < size else ""
         for j, w in enumerate(ch.words):
             start = w.start if j else ch.start
             end = ch.words[j + 1].start if j + 1 < len(ch.words) else chunk_end
@@ -190,12 +197,12 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             parts = []
             for k, t in enumerate(texts):
                 if ch.words[k].emphasized:
-                    t = f"{{\\c{red}\\fs{round(size * 1.15)}}}{t}{{\\c{base}\\fs{size}}}"
+                    t = f"{{\\c{red}\\fs{round(fitted * 1.15)}}}{t}{{\\c{base}\\fs{fitted}}}"
                 elif k == j:
                     t = f"{{\\c{hl}}}{t}{{\\c{base}}}"
                 parts.append(t)
             anim = pop if st.pop and j == 0 else ""
-            events.append(f"Dialogue: 1,{_ts(start)},{_ts(end)},Caption,,0,0,0,,{{\\an5\\pos({cx},{cy}){anim}}}{' '.join(parts)}")
+            events.append(f"Dialogue: 1,{_ts(start)},{_ts(end)},Caption,,0,0,0,,{{\\an5\\pos({cx},{cy}){anim}{resize}}}{' '.join(parts)}")
 
     if st.progress_bar and duration > 0:
         bar_h = max(6, round(12 * scale))
