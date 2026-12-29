@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `storyreel check --json` prints one array of estimates for valid stories. Errors still go to stderr and set a nonzero exit status.
 - `--replace words.txt` swaps words or phrases before voicing and captioning (abbreviations, words a platform punishes).
 - Pasted posts are cleaned up: links are not read aloud, and bold, quote and heading marks and HTML entities are removed.
 - Split screen: `--bg-bottom` puts a gameplay or satisfying clip (file or folder) in the lower half, with the captions on the seam.

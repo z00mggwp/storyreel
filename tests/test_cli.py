@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 import sys
@@ -177,6 +178,37 @@ def test_check_estimates_parts_and_reports_broken_stories(tmp_path, capsys):
     assert "600 words" in out.out and "parts of up to 58s" in out.out
     assert "empty.txt" in out.err
     assert not (tmp_path / "out").exists()
+
+
+def test_check_json_reports_all_stories_in_order(tmp_path, capsys):
+    short = tmp_path / "a.txt"
+    long = tmp_path / "b.txt"
+    long.write_text("Long\n" + "This sentence has exactly six words. " * 100, encoding="utf-8")
+    short.write_text("Short\nOne small sentence.", encoding="utf-8")
+
+    assert main(["check", str(tmp_path), "--json", "--part-seconds", "30"]) == 0
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    first, second = json.loads(captured.out)
+    assert first == {"path": str(short), "words": 3, "seconds": pytest.approx(3 / 173 * 60), "parts": 1}
+    assert second["path"] == str(long)
+    assert second["words"] == 600
+    assert second["parts"] > 1
+
+
+def test_check_json_keeps_errors_on_stderr(tmp_path, capsys):
+    broken = tmp_path / "broken.txt"
+    broken.write_text("Only a title", encoding="utf-8")
+    good = tmp_path / "good.txt"
+    good.write_text("A story\nA short sentence.", encoding="utf-8")
+
+    assert main(["check", str(broken), str(good), "--json"]) == 1
+    captured = capsys.readouterr()
+    assert [row["path"] for row in json.loads(captured.out)] == [str(good)]
+    assert "broken.txt" in captured.err
+
+    assert main(["check", str(broken), "--json"]) == 1
+    assert json.loads(capsys.readouterr().out) == []
 
 
 def test_check_succeeds_for_a_good_story(tmp_path, capsys):

@@ -228,6 +228,7 @@ def _check(a: argparse.Namespace) -> int:
     """Shows how long each story will run and how many parts it makes, without voicing or rendering."""
     seconds = a.part_seconds or PLATFORMS[a.platform].part_seconds
     failed = 0
+    estimates = []
     titles: dict[str, Path] = {}
     pairs = _replacements(a)
     for path in _story_files(a.story):
@@ -244,10 +245,15 @@ def _check(a: argparse.Namespace) -> int:
         # The default voice speaks 8% faster than the measured words per minute.
         wpm = round(wpm_for(story.lang) * 1.08)
         parts = len(split_parts(story.body, seconds, wpm=wpm))
+        if a.json:
+            estimates.append({"path": str(path), "words": story.words, "seconds": story.estimated_seconds(wpm), "parts": parts})
+            continue
         print(
             f"✓ {path}: {story.words} words, about {story.estimated_seconds(wpm):.0f}s, "
             f"{parts} part{'' if parts == 1 else 's'} of up to {seconds:.0f}s"
         )
+    if a.json:
+        print(json.dumps(estimates))
     return 1 if failed else 0
 
 
@@ -331,6 +337,7 @@ def main(argv: list[str] | None = None) -> int:
     _common(p)
 
     p = sub.add_parser("check", help="estimate length and part count of stories without rendering")
+    p.add_argument("--json", action="store_true", help="print story estimates as one JSON array")
     p.add_argument("story", nargs="+", help="one or more story files, or folders of them")
     p.add_argument("--lang", default=None, help="story language (default: en)")
     p.add_argument("--platform", default="all", choices=list(PLATFORMS))
