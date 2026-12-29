@@ -243,6 +243,7 @@ New caption styles, languages, voice engines and platform presets are very welco
 - [@osamaPY](https://github.com/osamaPY): missing `--music` and `--bg` files are reported before rendering, and invalid numbers are rejected
 - [@GodBoii](https://github.com/GodBoii): caption position option
 - [@Ayushsingh0002](https://github.com/Ayushsingh0002): seeded background clip selection, install hint for YouTube upload
+- [@MakaBaka67](https://github.com/MakaBaka67): JSON output for `check`
 
 ## License
 
